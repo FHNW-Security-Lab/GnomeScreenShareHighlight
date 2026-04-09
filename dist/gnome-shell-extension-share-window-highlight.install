@@ -1,0 +1,14 @@
+post_install() {
+  cat <<'EOF'
+==> GNOME Shell only discovers newly installed system extensions after the session reloads.
+==> Log out and back in, then enable:
+==>   gnome-extensions enable share-window-highlight@blacksheeep
+==> If a user-local copy exists at:
+==>   ~/.local/share/gnome-shell/extensions/share-window-highlight@blacksheeep
+==> it overrides /usr/share and must be removed or updated.
+EOF
+}
+
+post_upgrade() {
+  post_install
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.share-window-highlight" path="/org/gnome/shell/extensions/share-window-highlight/">
+    <key name="frame-color" type="s">
+      <default>'rgba(255, 196, 0, 1.0)'</default>
+      <summary>Frame color</summary>
+      <description>Border color for the shared window highlight frame.</description>
+    </key>
+    <key name="frame-strength" type="i">
+      <default>3</default>
+      <range min="1" max="16"/>
+      <summary>Frame strength</summary>
+      <description>Thickness of the shared window highlight frame.</description>
+    </key>
+  </schema>
+</schemalist>

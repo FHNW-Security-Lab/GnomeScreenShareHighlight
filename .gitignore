@@ -1,0 +1,6 @@
+.codex
+.local-sync/
+dist/pkg/
+dist/*.pkg.tar.zst
+share-window-highlight@blacksheeep.shell-extension.zip
+schemas/gschemas.compiled
