@@ -22,6 +22,22 @@ If a screen sharing session was already active before the extension was enabled,
 
 ## Install
 
+### Arch Linux package
+
+Install from the bundled Arch packaging:
+
+```bash
+paru -Bi dist
+```
+
+Then enable the extension:
+
+```bash
+gnome-extensions enable share-window-highlight@blacksheeep
+```
+
+### Manual install
+
 Copy or symlink this directory to:
 
 `~/.local/share/gnome-shell/extensions/share-window-highlight@blacksheeep`
