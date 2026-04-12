@@ -19,6 +19,7 @@ const PORTAL_MONITOR_ARGS = [
 ];
 
 const MONITOR_RESTART_DELAY_MS = 1000;
+const STARTUP_DEFER_DELAY_MS = 100;
 const REFRESH_INTERVAL_MS = 100;
 const SETTINGS_SCHEMA = 'org.gnome.shell.extensions.share-window-highlight';
 const FRAME_COLOR_KEY = 'frame-color';
@@ -33,10 +34,9 @@ const PORTAL_REQUEST_PATH = '/org/freedesktop/portal/desktop/request';
 const PORTAL_SESSION_PATH = '/org/freedesktop/portal/desktop/session';
 const SINGLE_MONITOR_TARGET = '__single_monitor__';
 const MONITOR_FALLBACK_DELAY_MS = 350;
-const DEBUG_LOGGING = true;
+const DEBUG_LOGGING = false;
 const SOURCE_TYPE_MONITOR = 1;
 const SOURCE_TYPE_WINDOW = 2;
-const WINDOW_SHADOW_INSET_PX = 8;
 const DEBUG_LOG_PATH = '/tmp/share-window-highlight-debug.log';
 const DEBUG_WINDOW_PATH = '/tmp/share-window-highlight-window.json';
 const DEBUG_MONITOR_PATH = '/tmp/share-window-highlight-monitor.json';
@@ -80,23 +80,6 @@ function rectContainsRect(outerRect, innerRect) {
         innerRect.y >= outerRect.y &&
         innerRect.x + innerRect.width <= outerRect.x + outerRect.width &&
         innerRect.y + innerRect.height <= outerRect.y + outerRect.height;
-}
-
-function insetRect(rect, insetPx) {
-    if (!rect || insetPx <= 0)
-        return rect;
-
-    const width = rect.width - insetPx * 2;
-    const height = rect.height - insetPx * 2;
-    if (width <= 0 || height <= 0)
-        return rect;
-
-    return {
-        x: rect.x + insetPx,
-        y: rect.y + insetPx,
-        width,
-        height,
-    };
 }
 
 function debugLog(message) {
@@ -169,12 +152,16 @@ class HighlightFrame extends St.Widget {
         this._marginPx = 0;
         this._cornerRadius = 0;
         this._lastDebugSignature = null;
+        this._disposed = false;
 
         Shell.util_set_hidden_from_pick(this, true);
         this._updateStyle();
     }
 
     sync(metaWindow) {
+        if (this._disposed)
+            return;
+
         if (!metaWindow || metaWindow.minimized || !metaWindow.showing_on_its_workspace()) {
             this.hide();
             return;
@@ -212,7 +199,13 @@ class HighlightFrame extends St.Widget {
         const surfaceActor = actor.get_first_child();
         const [actorStageX, actorStageY] = actor.get_transformed_position();
 
-        const surfaceRect = rectFromActorBounds(parent, surfaceActor);
+        const actorRect = {
+            x: 0,
+            y: 0,
+            width: Math.round(actor.width),
+            height: Math.round(actor.height),
+        };
+        const surfaceRect = rectFromActorBounds(parent, surfaceActor) ?? actorRect;
         const frameLocalRect = rectFromStageBounds(
             parent,
             frameRect.x,
@@ -220,19 +213,9 @@ class HighlightFrame extends St.Widget {
             frameRect.width,
             frameRect.height);
 
-        let localRect = surfaceRect ?? frameLocalRect ?? {
-            x: 0,
-            y: 0,
-            width: Math.round(actor.width),
-            height: Math.round(actor.height),
-        };
-
-        if (surfaceRect && frameLocalRect) {
-            if (rectContainsRect(surfaceRect, frameLocalRect))
-                localRect = frameLocalRect;
-            else if (rectContainsRect(frameLocalRect, surfaceRect))
-                localRect = surfaceRect;
-        }
+        // The visible border must sit on the outer compositor actor, not on Mutter's
+        // inner frame rect. Otherwise Wayland/CSD windows get a permanent gap.
+        let localRect = surfaceRect;
 
         const isFullscreen = metaWindow.fullscreen ?? metaWindow.is_fullscreen?.() ?? false;
         const isMaximized = (metaWindow.maximized_horizontally ?? false) &&
@@ -242,9 +225,6 @@ class HighlightFrame extends St.Widget {
             localRect.y <= 1 &&
             localRect.width >= Math.round(actor.width) - 1 &&
             localRect.height >= Math.round(actor.height) - 1;
-
-        if (!isFullscreen && !isMaximized && fillsActor)
-            localRect = insetRect(localRect, WINDOW_SHADOW_INSET_PX);
 
         x = localRect.x;
         y = localRect.y;
@@ -331,10 +311,16 @@ class HighlightFrame extends St.Widget {
     }
 
     updateStyle() {
+        if (this._disposed)
+            return;
+
         this._updateStyle();
     }
 
     syncMonitorRect(rect) {
+        if (this._disposed)
+            return;
+
         if (!rect || rect.width <= 0 || rect.height <= 0) {
             this.hide();
             return;
@@ -379,11 +365,26 @@ class HighlightFrame extends St.Widget {
     }
 
     destroyFrame() {
-        this.get_parent()?.remove_child(this);
-        this.destroy();
+        if (this._disposed)
+            return;
+
+        this._disposed = true;
+
+        try {
+            this.get_parent()?.remove_child(this);
+        } catch (_error) {
+        }
+
+        try {
+            this.destroy();
+        } catch (_error) {
+        }
     }
 
     _updateStyle() {
+        if (this._disposed)
+            return;
+
         const frameColor = this._settings.get_string(FRAME_COLOR_KEY);
         const frameStrength = this._settings.get_int(FRAME_STRENGTH_KEY);
 
@@ -418,7 +419,10 @@ export default class ShareWindowHighlightExtension extends Extension {
         this._currentPortalMonitorMessage = null;
         this._monitorRestartSourceId = 0;
         this._portalMonitorRestartSourceId = 0;
+        this._startupSourceId = 0;
         this._refreshSourceId = 0;
+        this._monitorRectsRefreshInFlight = false;
+        this._monitorRectsRefreshPending = false;
         this._enabled = true;
         this._portalRequestSignalId = 0;
         this._portalSessionClosedSignalId = 0;
@@ -428,22 +432,10 @@ export default class ShareWindowHighlightExtension extends Extension {
             `changed::${FRAME_STRENGTH_KEY}`, () => this._updateFrameStyles(),
             this);
         Main.layoutManager.connectObject(
-            'monitors-changed', () => {
-                this._refreshMonitorRects();
-                this._refreshFrames();
-            },
+            'monitors-changed', () => this._refreshMonitorRectsAsync(),
             this);
 
-        this._refreshMonitorRects();
-        this._subscribePortalSignals();
-        this._startMonitor();
-        this._startPortalMonitor();
-        debugWriteJson(DEBUG_STATE_PATH, {
-            event: 'enable',
-            version: this.metadata.version ?? null,
-            enabledAt: new Date().toISOString(),
-        });
-        debugLog(`[share-window-highlight] enable version=${this.metadata.version ?? 'unknown'}`);
+        this._scheduleStartup();
     }
 
     disable() {
@@ -452,6 +444,7 @@ export default class ShareWindowHighlightExtension extends Extension {
         Main.layoutManager.disconnectObject(this);
 
         this._stopRefreshLoop();
+        this._clearStartupTimer();
         this._stopMonitor();
         this._stopPortalMonitor();
         this._unsubscribePortalSignals();
@@ -475,6 +468,44 @@ export default class ShareWindowHighlightExtension extends Extension {
         delete this._portalMonitorRectsByConnector;
         delete this._portalWindowIds;
         delete this._settings;
+    }
+
+    _scheduleStartup() {
+        if (this._startupSourceId)
+            return;
+
+        this._startupSourceId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT,
+            STARTUP_DEFER_DELAY_MS,
+            () => {
+                this._startupSourceId = 0;
+
+                if (!this._enabled)
+                    return GLib.SOURCE_REMOVE;
+
+                this._subscribePortalSignals();
+                this._startMonitor();
+                this._startPortalMonitor();
+                this._refreshMonitorRectsAsync();
+                debugWriteJson(DEBUG_STATE_PATH, {
+                    event: 'enable',
+                    version: this.metadata.version ?? null,
+                    enabledAt: new Date().toISOString(),
+                });
+                debugLog(`[share-window-highlight] enable version=${this.metadata.version ?? 'unknown'}`);
+                return GLib.SOURCE_REMOVE;
+            });
+        GLib.Source.set_name_by_id(
+            this._startupSourceId,
+            '[share-window-highlight] deferred startup');
+    }
+
+    _clearStartupTimer() {
+        if (!this._startupSourceId)
+            return;
+
+        GLib.source_remove(this._startupSourceId);
+        this._startupSourceId = 0;
     }
 
     _startMonitor() {
@@ -1238,7 +1269,7 @@ export default class ShareWindowHighlightExtension extends Extension {
         }
 
         if (showMonitorFrames && activeMonitorConnectors.size > 0)
-            this._refreshMonitorRects();
+            this._refreshMonitorRectsAsync();
 
         if (activeWindowIds.size > 0 || (showMonitorFrames && activeMonitorConnectors.size > 0)) {
             this._startRefreshLoop();
@@ -1304,22 +1335,32 @@ export default class ShareWindowHighlightExtension extends Extension {
             windowsById.set(metaWindow.get_id(), metaWindow);
         }
 
-        for (const [windowId, frame] of this._framesByWindowId) {
-            frame.sync(windowsById.get(windowId) ?? null);
+        for (const [windowId, frame] of [...this._framesByWindowId.entries()]) {
+            try {
+                frame.sync(windowsById.get(windowId) ?? null);
+            } catch (error) {
+                console.debug(`${this.metadata.uuid}: failed to refresh window frame`, error);
+                this._framesByWindowId.delete(windowId);
+            }
         }
 
-        for (const [connector, frame] of this._framesByMonitorConnector) {
-            frame.syncMonitorRect(this._getMonitorRectForConnector(connector));
+        for (const [connector, frame] of [...this._framesByMonitorConnector.entries()]) {
+            try {
+                frame.syncMonitorRect(this._getMonitorRectForConnector(connector));
+            } catch (error) {
+                console.debug(`${this.metadata.uuid}: failed to refresh monitor frame`, error);
+                this._framesByMonitorConnector.delete(connector);
+            }
         }
     }
 
     _destroyAllFrames() {
-        for (const frame of this._framesByWindowId.values())
+        for (const frame of [...this._framesByWindowId.values()])
             frame.destroyFrame();
 
         this._framesByWindowId.clear();
 
-        for (const frame of this._framesByMonitorConnector.values())
+        for (const frame of [...this._framesByMonitorConnector.values()])
             frame.destroyFrame();
 
         this._framesByMonitorConnector.clear();
@@ -1335,73 +1376,98 @@ export default class ShareWindowHighlightExtension extends Extension {
         this._refreshFrames();
     }
 
-    _refreshMonitorRects() {
-        const monitorRectsByConnector = new Map();
+    _refreshMonitorRectsAsync() {
+        if (!this._enabled)
+            return;
 
-        try {
-            const result = Gio.DBus.session.call_sync(
-                DISPLAY_CONFIG_BUS_NAME,
-                DISPLAY_CONFIG_OBJECT_PATH,
-                DISPLAY_CONFIG_INTERFACE,
-                'GetCurrentState',
-                null,
-                null,
-                Gio.DBusCallFlags.NONE,
-                -1,
-                null);
-            const [, monitors, logicalMonitors, properties] = result.deepUnpack();
-            const currentModesByConnector = new Map();
-            const layoutModeValue = properties['layout-mode'];
-            const layoutMode = layoutModeValue instanceof GLib.Variant
-                ? layoutModeValue.unpack()
-                : layoutModeValue;
-
-            for (const monitor of monitors) {
-                const [monitorInfo, modes] = monitor;
-                const [connector] = monitorInfo;
-
-                for (const mode of modes) {
-                    const [, width, height, , , , modeProperties] = mode;
-                    const isCurrentValue = modeProperties['is-current'];
-                    const isCurrent = isCurrentValue instanceof GLib.Variant
-                        ? isCurrentValue.unpack()
-                        : isCurrentValue;
-
-                    if (!isCurrent)
-                        continue;
-
-                    currentModesByConnector.set(connector, {width, height});
-                    break;
-                }
-            }
-
-            for (const logicalMonitor of logicalMonitors) {
-                const [x, y, scale, transform, , monitorInfos] = logicalMonitor;
-                const [connector] = monitorInfos[0] ?? [];
-                const currentMode = connector ? currentModesByConnector.get(connector) : null;
-                if (!currentMode)
-                    continue;
-
-                let width = currentMode.width;
-                let height = currentMode.height;
-
-                if (layoutMode === 1 && scale > 0) {
-                    width = Math.round(width / scale);
-                    height = Math.round(height / scale);
-                }
-
-                if ([1, 3, 5, 7].includes(transform))
-                    [width, height] = [height, width];
-
-                const rect = {x, y, width, height};
-                for (const [logicalConnector] of monitorInfos)
-                    monitorRectsByConnector.set(logicalConnector, rect);
-            }
-        } catch (error) {
-            console.debug(`${this.metadata.uuid}: failed to refresh monitor rectangles`, error);
+        if (this._monitorRectsRefreshInFlight) {
+            this._monitorRectsRefreshPending = true;
+            return;
         }
 
-        this._monitorRectsByConnector = monitorRectsByConnector;
+        this._monitorRectsRefreshInFlight = true;
+
+        Gio.DBus.session.call(
+            DISPLAY_CONFIG_BUS_NAME,
+            DISPLAY_CONFIG_OBJECT_PATH,
+            DISPLAY_CONFIG_INTERFACE,
+            'GetCurrentState',
+            null,
+            null,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            null,
+            (_connection, result) => {
+                this._monitorRectsRefreshInFlight = false;
+
+                try {
+                    const variant = Gio.DBus.session.call_finish(result);
+                    this._monitorRectsByConnector = this._parseMonitorRectsResult(variant);
+                    this._refreshFrames();
+                } catch (error) {
+                    console.debug(`${this.metadata.uuid}: failed to refresh monitor rectangles`, error);
+                }
+
+                if (this._monitorRectsRefreshPending) {
+                    this._monitorRectsRefreshPending = false;
+                    this._refreshMonitorRectsAsync();
+                }
+            });
+    }
+
+    _parseMonitorRectsResult(result) {
+        const monitorRectsByConnector = new Map();
+
+        const [, monitors, logicalMonitors, properties] = result.deepUnpack();
+        const currentModesByConnector = new Map();
+        const layoutModeValue = properties['layout-mode'];
+        const layoutMode = layoutModeValue instanceof GLib.Variant
+            ? layoutModeValue.unpack()
+            : layoutModeValue;
+
+        for (const monitor of monitors) {
+            const [monitorInfo, modes] = monitor;
+            const [connector] = monitorInfo;
+
+            for (const mode of modes) {
+                const [, width, height, , , , modeProperties] = mode;
+                const isCurrentValue = modeProperties['is-current'];
+                const isCurrent = isCurrentValue instanceof GLib.Variant
+                    ? isCurrentValue.unpack()
+                    : isCurrentValue;
+
+                if (!isCurrent)
+                    continue;
+
+                currentModesByConnector.set(connector, {width, height});
+                break;
+            }
+        }
+
+        for (const logicalMonitor of logicalMonitors) {
+            const [x, y, scale, transform, , monitorInfos] = logicalMonitor;
+            const [connector] = monitorInfos[0] ?? [];
+            const currentMode = connector ? currentModesByConnector.get(connector) : null;
+            if (!currentMode)
+                continue;
+
+            let width = currentMode.width;
+            let height = currentMode.height;
+
+            if (layoutMode === 1 && scale > 0) {
+                width = Math.round(width / scale);
+                height = Math.round(height / scale);
+            }
+
+            if ([1, 3, 5, 7].includes(transform))
+                [width, height] = [height, width];
+
+            const rect = {x, y, width, height};
+            for (const [logicalConnector] of monitorInfos)
+                monitorRectsByConnector.set(logicalConnector, rect);
+        }
+
+        return monitorRectsByConnector;
     }
 
     _resolveMonitorConnector(monitorStrings) {
