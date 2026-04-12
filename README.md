@@ -22,57 +22,6 @@ If a screen sharing session was already active before the extension was enabled,
 
 ## Install
 
-### Arch Linux package
-
-Install from the bundled Arch packaging:
-
-```bash
-paru -Bi dist
-```
-
-Then enable the extension:
-
-```bash
-gnome-extensions enable share-window-highlight@blacksheeep
-```
-
-### Nix / NixOS
-
-Install the package directly from the flake:
-
-```bash
-nix profile install github:FHNW-Security-Lab/GnomeScreenShareHighlight
-```
-
-Or add it to a NixOS flake configuration:
-
-```nix
-{
-  inputs.share-window-highlight.url = "github:FHNW-Security-Lab/GnomeScreenShareHighlight";
-
-  outputs = { self, nixpkgs, share-window-highlight, ... }: {
-    nixosConfigurations.host = nixpkgs.lib.nixosSystem {
-      system = "x86_64-linux";
-      modules = [
-        share-window-highlight.nixosModules.default
-        {
-          programs.share-window-highlight.enable = true;
-        }
-      ];
-    };
-  };
-}
-```
-
-Then rebuild and enable the extension:
-
-```bash
-sudo nixos-rebuild switch --flake .#host
-gnome-extensions enable share-window-highlight@blacksheeep
-```
-
-### Manual install
-
 Copy or symlink this directory to:
 
 `~/.local/share/gnome-shell/extensions/share-window-highlight@blacksheeep`

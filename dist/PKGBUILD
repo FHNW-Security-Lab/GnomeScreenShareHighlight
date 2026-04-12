@@ -1,6 +1,6 @@
 pkgname=gnome-shell-extension-share-window-highlight
 pkgver=1
-pkgrel=8
+pkgrel=7
 pkgdesc='GNOME Shell extension that frames windows being shared through screen cast sessions'
 arch=('any')
 url='https://github.com/blacksheeep/GnomeScreenShareHighlight'
