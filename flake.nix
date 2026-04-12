@@ -31,7 +31,7 @@
             extDir="$out/share/gnome-shell/extensions/${uuid}"
             mkdir -p "$extDir/schemas"
 
-            cp extension.js metadata.json prefs.js stylesheet.css README.md "$extDir/"
+            cp extension.js metadata.json prefs.js stylesheet.css README.md LICENSE "$extDir/"
             cp schemas/*.xml "$extDir/schemas/"
 
             glib-compile-schemas "$extDir/schemas"
@@ -42,7 +42,7 @@
           meta = with pkgs.lib; {
             description = "Draw a visible frame around windows or monitors selected for screen sharing on GNOME Shell";
             homepage = "https://github.com/FHNW-Security-Lab/GnomeScreenShareHighlight";
-            license = licenses.mit;
+            license = licenses.gpl3Only;
             platforms = platforms.linux;
           };
         };

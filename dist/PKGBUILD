@@ -4,7 +4,7 @@ pkgrel=7
 pkgdesc='GNOME Shell extension that frames windows being shared through screen cast sessions'
 arch=('any')
 url='https://github.com/blacksheeep/GnomeScreenShareHighlight'
-license=('custom:unknown')
+license=('GPL-3.0-only')
 depends=('gnome-shell')
 makedepends=('glib2')
 install="${pkgname}.install"
@@ -16,8 +16,9 @@ package() {
   local extension_dir="${pkgdir}/usr/share/gnome-shell/extensions/${_uuid}"
   local schemas_dir="${extension_dir}/schemas"
   local doc_dir="${pkgdir}/usr/share/doc/${pkgname}"
+  local license_dir="${pkgdir}/usr/share/licenses/${pkgname}"
 
-  install -d "${extension_dir}" "${schemas_dir}" "${doc_dir}"
+  install -d "${extension_dir}" "${schemas_dir}" "${doc_dir}" "${license_dir}"
 
   install -m644 "${repo_root}/extension.js" "${extension_dir}/extension.js"
   install -m644 "${repo_root}/metadata.json" "${extension_dir}/metadata.json"
@@ -26,6 +27,7 @@ package() {
   install -m644 "${repo_root}/schemas/org.gnome.shell.extensions.share-window-highlight.gschema.xml" \
     "${schemas_dir}/org.gnome.shell.extensions.share-window-highlight.gschema.xml"
   install -m644 "${repo_root}/README.md" "${doc_dir}/README.md"
+  install -m644 "${repo_root}/LICENSE" "${license_dir}/LICENSE"
 
   glib-compile-schemas "${schemas_dir}"
 }
