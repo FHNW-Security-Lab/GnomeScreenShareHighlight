@@ -40,3 +40,45 @@ Open preferences after enabling:
 ```bash
 gnome-extensions prefs share-window-highlight@blacksheeep
 ```
+
+## Install on Arch
+
+Build and install the packaged extension from this repository:
+
+```bash
+paru -Bi dist
+```
+
+## Install with Nix
+
+Install the extension package directly:
+
+```bash
+nix profile install .#default
+```
+
+Or install it directly from GitHub:
+
+```bash
+nix profile install github:FHNW-Security-Lab/GnomeScreenShareHighlight#default
+```
+
+Or use the included NixOS module:
+
+```nix
+{
+  inputs.share-window-highlight.url = "github:FHNW-Security-Lab/GnomeScreenShareHighlight";
+
+  outputs = { self, nixpkgs, share-window-highlight, ... }: {
+    nixosConfigurations.host = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        share-window-highlight.nixosModules.default
+        {
+          programs.share-window-highlight.enable = true;
+        }
+      ];
+    };
+  };
+}
+```

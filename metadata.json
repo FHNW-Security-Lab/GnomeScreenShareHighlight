@@ -4,6 +4,7 @@
   "description": "Draw a visible frame around windows that are being shared through Mutter screen cast sessions on GNOME 50 Wayland.",
   "settings-schema": "org.gnome.shell.extensions.share-window-highlight",
   "shell-version": [
+    "49",
     "50"
   ],
   "url": "https://github.com/blacksheeep/GnomeScreenShareHighlight",
