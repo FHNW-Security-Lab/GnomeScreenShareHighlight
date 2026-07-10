@@ -1,0 +1,15 @@
+Package: gnome-shell-extension-share-window-highlight
+Version: @VERSION@
+Section: gnome
+Priority: optional
+Architecture: all
+Installed-Size: @INSTALLED_SIZE@
+Maintainer: Christopher Scherb <christopher.scherb@fhnw.ch>
+Depends: dbus-bin, gnome-shell (>= 49~), gnome-shell (<< 51~)
+Recommends: gnome-shell-extension-prefs
+Enhances: gnome-shell
+Homepage: https://github.com/FHNW-Security-Lab/GnomeScreenShareHighlight
+Description: highlight windows and monitors selected for screen sharing
+ Draws a visible frame around windows or monitors selected through GNOME's
+ screen sharing interface. The frame colour and strength can be configured
+ from the extension preferences.

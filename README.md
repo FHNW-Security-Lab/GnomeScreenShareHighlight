@@ -1,6 +1,6 @@
 # Shared Window Highlight
 
-GNOME 50 extension for Wayland that draws a frame around windows or monitors selected for screen sharing.
+GNOME 49 and 50 extension for Wayland that draws a frame around windows or monitors selected for screen sharing.
 
 ## How it works
 
@@ -13,7 +13,7 @@ The extension then keeps a visible frame around the matching `Meta.Window` or sh
 - Works for window and monitor shares started after the extension is enabled
 - Supports multiple shared windows in one session
 - Supports monitor-only shares
-- Targets GNOME Shell `50` on Wayland
+- Targets GNOME Shell `49` and `50` on Wayland
 - Includes preferences for frame color and frame strength
 
 ## Known limitation
@@ -40,6 +40,41 @@ Open preferences after enabling:
 ```bash
 gnome-extensions prefs share-window-highlight@blacksheeep
 ```
+
+## Install on Debian or Ubuntu
+
+The Debian package targets distributions with GNOME Shell 49 or 50. Its runtime dependencies are:
+
+- `gnome-shell` 49 or newer, but earlier than 51
+- `dbus-bin`, which provides `dbus-monitor`
+- `gnome-shell-extension-prefs` (recommended, for the preferences window)
+
+Install the package build dependencies:
+
+```bash
+sudo apt update
+sudo apt install dpkg libglib2.0-bin
+```
+
+Build the package from the repository root:
+
+```bash
+./build-deb.sh
+```
+
+The script checks the build dependencies first and prints the exact command needed if any are missing. Install the generated package with:
+
+```bash
+sudo apt install ./dist/gnome-shell-extension-share-window-highlight_6-1_all.deb
+```
+
+The `apt install` command resolves the package's runtime dependencies. Log out and back in so GNOME Shell discovers the system extension, then enable it:
+
+```bash
+gnome-extensions enable share-window-highlight@blacksheeep
+```
+
+A copy installed in `~/.local/share/gnome-shell/extensions/share-window-highlight@blacksheeep` overrides the Debian package's system-wide copy and must be removed or updated separately.
 
 ## Install on Arch
 

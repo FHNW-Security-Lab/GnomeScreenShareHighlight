@@ -2,5 +2,6 @@
 .local-sync/
 dist/pkg/
 dist/*.pkg.tar.zst
+dist/*.deb
 share-window-highlight@blacksheeep.shell-extension.zip
 schemas/gschemas.compiled
